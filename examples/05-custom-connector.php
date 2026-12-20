@@ -1,11 +1,17 @@
 <?php
 
 /**
- * Example 5: Custom Database Connector with MySQL
+ * Example 5: A connector of your own (PDO, user data, account status)
  *
- * This example shows how to create a more advanced database connector
- * with MySQL/MariaDB including additional user data retrieval and
- * account status checking.
+ * When DatabaseConnector does not fit (another schema, other rules), extend
+ * AbstractConnector. Keep its order, which hides whether an account exists:
+ *   1. no user: return createUserNotFoundResult($password) (it spends the same hashing time);
+ *   2. verify the password;
+ *   3. only then check the account status (inactive, banned...);
+ *   4. build the success result.
+ *
+ * It runs on SQLite in memory (pdo_sqlite); the connector itself is plain PDO, so MySQL
+ * or PostgreSQL only change the PDO DSN.
  */
 
 require_once __DIR__ . '/../vendor/autoload.php';
@@ -16,11 +22,11 @@ use JDZ\Authentication\AuthStatusEnum;
 use JDZ\Authentication\Connector\AbstractConnector;
 
 /**
- * Advanced MySQL Authenticator with user data loading and account status
+ * A PDO connector loading the user's profile and refusing inactive accounts
  */
-class MySQLConnector extends AbstractConnector
+class PdoProfileConnector extends AbstractConnector
 {
-    protected string $name = 'mysql';
+    protected string $name = 'pdo';
     protected \PDO $pdo;
     protected string $table;
     protected string $identifierColumn;
@@ -42,18 +48,21 @@ class MySQLConnector extends AbstractConnector
         $user = $this->findUser($identifier);
 
         if ($user === null) {
-            return $this->createFailureResult(AuthStatusEnum::USER_NOT_FOUND);
+            // not createFailureResult(): the dummy check makes an unknown account cost
+            // the same time as a wrong password
+            return $this->createUserNotFoundResult($password);
         }
 
-        // Check if user is active
-        if (isset($user['active']) && !$user['active']) {
-            return $this->createFailureResult(AuthStatusEnum::USER_BANNED);
-        }
-
-        $hashedPassword = $user[$this->passwordColumn] ?? '';
+        $hashedPassword = (string) ($user[$this->passwordColumn] ?? '');
 
         if (!$this->verifyPassword($password, $hashedPassword)) {
             return $this->createFailureResult(AuthStatusEnum::INVALID_PASSWORD);
+        }
+
+        // the status after the password: an anonymous visitor must not learn that the
+        // account exists and is disabled
+        if (isset($user['active']) && !$user['active']) {
+            return $this->createFailureResult(AuthStatusEnum::USER_BANNED);
         }
 
         $result = $this->createSuccessResult(
@@ -97,7 +106,7 @@ class MySQLConnector extends AbstractConnector
     }
 }
 
-echo "=== Advanced MySQL Authentication Example ===\n\n";
+echo "=== Custom Connector Example ===\n\n";
 
 // Check if SQLite PDO driver is available
 if (!in_array('sqlite', \PDO::getAvailableDrivers())) {
@@ -107,12 +116,12 @@ if (!in_array('sqlite', \PDO::getAvailableDrivers())) {
     echo "To run this example:\n";
     echo "1. Enable pdo_sqlite in php.ini, OR\n";
     echo "2. Modify this example to use MySQL/PostgreSQL\n\n";
-    echo "See examples/README.md for MySQL setup instructions.\n";
+    echo "The connector is plain PDO: only the DSN changes for MySQL or PostgreSQL.\n";
     exit(1);
 }
 
 try {
-    // Create in-memory SQLite database (simulating MySQL)
+    // An in-memory SQLite database
     echo "1. Setting up database...\n";
     $pdo = new \PDO('sqlite::memory:', null, null, [
         \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
@@ -156,7 +165,7 @@ try {
     echo "\n3. Configuring authentication...\n";
     $auth = new Authentication();
 
-    $dbConnector = new MySQLConnector($pdo, [
+    $dbConnector = new PdoProfileConnector($pdo, [
         'table' => 'users',
         'identifier_column' => 'email',
         'password_column' => 'password',
@@ -191,8 +200,10 @@ try {
         echo "  Status: {$result->getStatus()->message()}\n";
     }
 
-    // Test inactive user
+    // An inactive user: refused after a correct password only
     echo "\n\n5. Testing inactive user...\n";
+    $result = $auth->authenticate(['identifier' => 'inactive@example.com', 'password' => 'wrong']);
+    echo "With a wrong password: {$result->getStatus()->name} ({$result->getMessage()})\n";
     $credentials = [
         'identifier' => 'inactive@example.com',
         'password' => 'test123',

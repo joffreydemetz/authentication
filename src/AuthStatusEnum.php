@@ -8,6 +8,10 @@ declare(strict_types=1);
 
 namespace JDZ\Authentication;
 
+/**
+ * The outcome of an authentication. ACCOUNT_LOCKED is never returned by this package's
+ * connectors (there is no attempt counting): it is there for connectors of your own.
+ */
 enum AuthStatusEnum: int
 {
     case FAILURE = 0;
@@ -20,6 +24,7 @@ enum AuthStatusEnum: int
     case USER_NOT_CONFIRMED = 7;
     case ACCOUNT_LOCKED = 8;
 
+    /** The message shown for this status; USER_NOT_FOUND and INVALID_PASSWORD share one, so a visitor cannot tell which. */
     public function message(): string
     {
         return match ($this) {
@@ -35,6 +40,7 @@ enum AuthStatusEnum: int
         };
     }
 
+    /** Whether this is SUCCESS. */
     public function isSuccess(): bool
     {
         return $this === self::SUCCESS;

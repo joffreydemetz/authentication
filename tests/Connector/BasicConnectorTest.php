@@ -160,6 +160,65 @@ class BasicConnectorTest extends TestCase
         $this->assertTrue($result->isSuccess());
     }
 
+    /**
+     * The stored password, read from the connector (a plain one until the first login).
+     */
+    private static function stored(BasicConnector $connector): string
+    {
+        return (new \ReflectionProperty(BasicConnector::class, 'password'))->getValue($connector);
+    }
+
+    /**
+     * Building the connector costs no hashing: a plain password is hashed at the first
+     * login only (it used to be hashed on every request that built the connector).
+     */
+    public function testAPlainPasswordIsNotHashedBeforeTheFirstLogin(): void
+    {
+        $connector = new BasicConnector('testuser', 'testpassword');
+
+        $this->assertSame('testpassword', self::stored($connector));
+    }
+
+    /**
+     * Bcrypt cost 12 on every PHP version (PASSWORD_DEFAULT is cost 10 on 8.2 / 8.3), the
+     * cost of the dummy hash an unknown user is verified against: the two paths take the
+     * same time. The first login hashes, whatever the identifier, and only once.
+     */
+    #[DataProvider('firstLogins')]
+    public function testThePlainPasswordIsHashedAtCost12OnTheFirstLogin(string $identifier): void
+    {
+        $connector = new BasicConnector('testuser', 'testpassword');
+
+        $connector->authenticate(['identifier' => $identifier, 'password' => 'whatever']);
+        $hash = self::stored($connector);
+        $connector->authenticate(['identifier' => $identifier, 'password' => 'whatever']);
+
+        $this->assertSame(
+            ['algo' => '2y', 'algoName' => 'bcrypt', 'options' => ['cost' => 12]],
+            password_get_info($hash)
+        );
+        $this->assertTrue(password_verify('testpassword', $hash));
+        $this->assertSame($hash, self::stored($connector));
+    }
+
+    public static function firstLogins(): array
+    {
+        return [
+            'the known identifier' => ['testuser'],
+            'an unknown identifier' => ['nobody'],
+        ];
+    }
+
+    public function testAPreHashedPasswordIsKeptAsIs(): void
+    {
+        $hash = self::hash('testpassword');
+        $connector = new BasicConnector('testuser', $hash);
+
+        $connector->authenticate(['identifier' => 'testuser', 'password' => 'testpassword']);
+
+        $this->assertSame($hash, self::stored($connector));
+    }
+
     public function testAPreHashedPasswordIsNotItselfThePassword(): void
     {
         $hash = self::hash('testpassword');

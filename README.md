@@ -1,6 +1,7 @@
 # JDZ Authentication
 
-Simple authentication library with support for multiple authentication connectors.
+Credential checking through a chain of connectors: fixed credentials, an in-memory user list, a
+[jdz/database](https://jdz.joffreydemetz.com/database) table, or connectors of your own.
 
 ## Features
 
@@ -10,9 +11,8 @@ Simple authentication library with support for multiple authentication connector
 - Array connector (in-memory user list, pluggable password hasher)
 - Basic authentication connector
 - Extensible connector interface
+- An unknown account and a wrong password get the same message and cost the same hashing time
 - Comprehensive test suite
-- Automatic password hashing
-- Secure password verification
 
 ## Installation
 
@@ -22,7 +22,7 @@ composer require jdz/authentication
 
 ## Requirements
 
-- PHP 8.2 or higher
+- PHP 8.2 or higher (tested on PHP 8.2 to 8.6)
 - Optional: `jdz/database` (^2.1) — only needed by `DatabaseConnector`
 
 ## Quick Start
@@ -46,25 +46,37 @@ if ($result->isSuccess()) {
 }
 ```
 
-Credentials may pass the identifier as `identifier`, `email` or `username`.
-Connectors are tried by descending priority (`addConnector($connector, $priority)`);
-a `USER_NOT_FOUND` result falls through to the next connector, any other
-failure stops the chain.
+Credentials may pass the identifier as `identifier`, `email` or `username` (trimmed);
+`"0"` is a valid identifier or password, a number is read as text, any other
+non-string as missing. Connectors are tried by descending priority
+(`addConnector($connector, $priority)`), then in the order added; a
+`USER_NOT_FOUND` result falls through to the next connector, any other failure
+stops the chain.
+
+Each connector that does not know the user spends one dummy password check, so
+with several connectors an unknown identifier costs one check per connector,
+while a user of the first connector costs one: with a single connector (the
+usual case) the response time does not tell whether the account exists.
 
 ## Connectors
 
 | Connector | Type | Description |
 |-----------|------|-------------|
-| `Connector\BasicConnector` | `basic` | A single identifier/password pair; a plain password is hashed on construction |
-| `Connector\ArrayConnector` | `array` | An in-memory user list (`addUser($identifier, $password, $id, $data)`), hashed through a `Contract\PasswordHasherInterface` (`hash` / `verify` / `needsRehash`) you supply, or compared in plain text |
-| `Connector\DatabaseConnector` | `database` | Looks the user up with [jdz/database](https://jdz.joffreydemetz.com/database) and verifies with `password_verify()` |
-| `Connector\AbstractConnector` | — | Base class for your own connectors (`supports()`, `verifyPassword()`, result factories) |
+| `Connector\BasicConnector` | `basic` | A single identifier/password pair; a plain password is hashed (bcrypt, cost 12) at the first login, a hashed one is kept as is |
+| `Connector\ArrayConnector` | `array` | An in-memory user list (`addUser($identifier, $password, $id, $data)`), hashed through a `Contract\PasswordHasherInterface` you supply (`hash` / `verify`), or compared in plain text |
+| `Connector\DatabaseConnector` | `database` | Looks the user up with [jdz/database](https://jdz.joffreydemetz.com/database) (MySQL, MariaDB, PostgreSQL, SQLite) and verifies with `password_verify()` |
+| `Connector\AbstractConnector` | — | Base class for your own connectors (see [Writing a connector](#writing-a-connector)) |
+
+`ArrayConnector` stores the users given to its constructor as they are: their
+`password` must already be the hasher's hash (or the plain password in plain
+mode); `addUser()` hashes for you. `PasswordHasherInterface::needsRehash()` is
+deprecated: nothing in this package calls it, and it leaves the interface in 4.0.0.
 
 `DatabaseConnector` reads the `#__user` table by default (`email` / `password`
-columns). Settings are passed in the constructor's `$options` array (keyed by
-property name: `table`, `identifierColumn`, `passwordColumn`, `bannedColumn`,
-`confirmedColumn`, `extraColumns`, `checkBanned`, `checkConfirmed`) or, for
-most, set fluently:
+columns; the user id is read from the `id` column). Settings are passed in the
+constructor's `$options` array (keyed by property name: `table`,
+`identifierColumn`, `passwordColumn`, `bannedColumn`, `confirmedColumn`,
+`extraColumns`, `checkBanned`, `checkConfirmed`) or, for most, set fluently:
 
 ```php
 use JDZ\Authentication\Connector\DatabaseConnector;
@@ -80,23 +92,39 @@ $connector = (new DatabaseConnector($database))   // JDZ\Database\Contract\Datab
 $auth->addConnector($connector, 10);
 ```
 
+The banned and confirmed checks run after the password: only someone who knows
+the password learns that an account is suspended or unconfirmed.
+
+## Writing a connector
+
+Extend `Connector\AbstractConnector`, set `$name` (the result type) and write
+`authenticate()` in this order, which keeps an unknown account and a wrong
+password alike:
+
+1. look the user up; none: `return $this->createUserNotFoundResult($password);` — it
+   verifies the password against a dummy hash, so the lookup costs the same time
+   (a plain `createFailureResult(AuthStatusEnum::USER_NOT_FOUND)` answers faster);
+2. `verifyPassword($password, $storedHash)`; wrong: `createFailureResult(AuthStatusEnum::INVALID_PASSWORD)`;
+3. only then the account checks (`USER_BANNED`, `USER_NOT_CONFIRMED`, `ACCOUNT_LOCKED`);
+4. `createSuccessResult($userId, $userData)` (`email`, `username`, `firstname`,
+   `lastname` are read from `$userData`).
+
+The dummy hash is bcrypt, cost 12 (`AbstractConnector::DUMMY_HASH`). If your
+stored hashes use another algorithm or cost, override `dummyHash()` to return
+one of your own format. Example 05 is a complete connector.
+
 ## Examples
 
-All examples can be run directly from the command line:
-
-**Note**: Examples 03 and 05 require PDO SQLite extension. If not available, you can:
-1. Enable `pdo_sqlite` in your `php.ini`, OR
-2. Modify the examples to use MySQL/PostgreSQL (see Database Setup Notes below)
-
-Check available PDO drivers: `php -m | grep -i pdo`
+All examples can be run directly from the command line. Examples 03 and 05 need
+the `pdo_sqlite` extension (`php -m | grep -i pdo`).
 
 See the [examples](examples/) directory for detailed examples:
 
 - `01-basic-authentication.php` - Basic authentication
 - `02-multiple-connectors.php` - Multiple authentication connectors
-- `03-database-authentication.php` - A custom PDO connector extending `AbstractConnector` (requires PDO SQLite)
+- `03-database-authentication.php` - The built-in `DatabaseConnector` on jdz/database (SQLite in memory)
 - `04-error-handling.php` - Error handling with exceptions
-- `05-advanced-mysql.php` - Advanced MySQL authentication (requires PDO SQLite or MySQL)
+- `05-custom-connector.php` - A connector of your own on PDO: profile data, account status
 
 Run example:
 
@@ -131,24 +159,15 @@ Demonstrates:
 ---
 
 ### 03-database-authentication.php
-**Database Authentication with PDO**
-
-This example hand-rolls its own PDO connector to show how a custom connector is
-written; it does not use the built-in `DatabaseConnector` (see Connectors above).
+**Database Authentication with DatabaseConnector**
 
 Demonstrates:
-- Creating a custom connector by extending AbstractConnector
-- Using PDO for database queries
-- Storing and verifying hashed passwords
-- Setting up and testing with SQLite (easily adaptable to MySQL/PostgreSQL)
-- Proper SQL prepared statements for security
+- Opening a jdz/database connection (SQLite in memory, with a table prefix)
+- Configuring `DatabaseConnector`: table, columns, extra display columns
+- The banned and unconfirmed checks
+- The outcome of each case: success, wrong password, unknown account, banned, unconfirmed
 
 **Use Case**: Standard web applications with user accounts stored in a database.
-
-**Key Points**:
-- Uses `password_hash()` and `password_verify()` for secure password storage
-- Demonstrates proper PDO usage with prepared statements
-- Shows how to create custom connectors
 
 ---
 
@@ -171,31 +190,19 @@ Demonstrates:
 
 ---
 
-### 05-advanced-mysql.php
-**Advanced MySQL Authentication with User Data**
+### 05-custom-connector.php
+**A connector of your own**
 
 Demonstrates:
-- Advanced custom connector with additional features
+- Extending `AbstractConnector` in the order of [Writing a connector](#writing-a-connector)
 - Loading user profile data during authentication
-- Checking user account status (active/inactive)
-- Populating AuthenticationResult with user details
-- Production-ready MySQL connector implementation
+- Checking the account status (active/inactive) after the password
+- Custom result data (`$result->set('language', …)`)
 
-**Use Case**: Full-featured applications requiring user profile data, account status checks, and multi-language support.
+It runs on SQLite in memory; the connector is plain PDO, so MySQL or PostgreSQL
+only change the DSN.
 
-**Key Points**:
-- Shows how to implement custom authenticate() method
-- Demonstrates loading additional user data
-- Includes account status validation
-- Multi-language support example
-
----
-
-## Database Setup Notes
-
-For examples using databases:
-
-**SQLite** No setup required - creates in-memory database automatically.
+**Use Case**: A user table or rules that `DatabaseConnector` does not cover.
 
 ## Testing
 
@@ -215,6 +222,10 @@ The test suite covers:
 - **Connector/BasicConnectorTest**: the basic connector, including constructor validation and authentication scenarios
 - **Connector/ArrayConnectorTest**: the array connector with hashed and plain passwords
 - **Connector/DatabaseConnectorTest**: the database connector against a mocked `DatabaseInterface`, including banned / unconfirmed checks
+- **Connector/DatabaseConnectorSqliteTest**: the database connector on a real SQLite database, with and without a table prefix
+- **Connector/LegacyConnectorInterfaceTest**: the deprecated `Connector\ConnectorInterface` alias
+
+Tests fail on any PHP deprecation.
 
 ## Authentication Status
 
@@ -230,7 +241,7 @@ The library uses `AuthStatusEnum` for type-safe status handling:
 | `INVALID_PASSWORD` | 5 | Invalid password |
 | `USER_BANNED` | 6 | Account has been suspended |
 | `USER_NOT_CONFIRMED` | 7 | Email not confirmed |
-| `ACCOUNT_LOCKED` | 8 | Account locked due to failed attempts |
+| `ACCOUNT_LOCKED` | 8 | Account locked due to failed attempts — for your own connectors: nothing in this package counts attempts or returns it |
 
 Each status provides:
 - `value` - Returns the integer status code
@@ -247,7 +258,7 @@ if ($result->isSuccess()) {
     echo "Email: " . $result->getEmail();
 } else {
     echo "Status Code: " . $result->getStatus()->value;      // 5
-    echo "Message: " . $result->getStatus()->message();      // "Invalid password"
+    echo "Message: " . $result->getStatus()->message();      // "Invalid credentials" (USER_NOT_FOUND says the same)
     echo "Name: " . $result->getStatus()->name;              // "INVALID_PASSWORD"
 }
 ```
@@ -274,17 +285,7 @@ $result->toArray();         // array - Convert to array
 
 ## Changelog
 
-- **3.6.9** — `DatabaseConnector` quotes the table and column names through the database (`` `#__user` ``, `` `email` ``): they come from the config only, but a column named like a keyword or a table with a space now works, and nothing can ride on them (they were concatenated).
-- **3.6.8** — An unknown user and a wrong password get the same message ("Invalid credentials") and the same hashing time (the not-found path verifies against a dummy hash): neither tells whether the account exists. `"0"` is a valid identifier or password; a numeric identifier or password is read as text, any other non-string as missing (it was a TypeError). `supports()` normalises the credentials like `authenticate()`. Plain-password mode compares with `hash_equals()`. `DatabaseConnector` reads only its documented options (`name` and `database` were overwritable; `checkBanned => 1` was a TypeError).
-
-- **3.6.7** — `JDZ\Authentication\Connector\ConnectorInterface` is back as a deprecated alias of `Contract\ConnectorInterface` (3.6.0 had removed the old name).
-- **3.6.6** — `DatabaseConnector`: configurable extra display columns (`extraColumns` / `setExtraColumns()`).
-- **3.6.5** — Development dependency `jdz/database` ^2.1.
-- **3.6.4** — PHPUnit 11.
-- **3.6.3** — `DatabaseConnector` uses `JDZ\Database\Contract\DatabaseInterface`.
-- **3.6.1 / 3.6.2** — Test tooling only.
-- **3.6.0** — Banned / unconfirmed handling in `DatabaseConnector`; `ArrayConnector`; `Contract\AuthenticationInterface` and `Contract\PasswordHasherInterface`; `ConnectorInterface` moved to `JDZ\Authentication\Contract\` — **breaking** for code naming the old `Connector\ConnectorInterface` (aliased again since 3.6.7).
-- **3.5.0** — **Breaking:** `AuthenticationResult` replaces `AuthenticationResponse`; `AbstractConnector`.
+See [CHANGELOG.md](CHANGELOG.md); [UPGRADE.md](UPGRADE.md) lists what 4.0.0 changes.
 
 ## License
 

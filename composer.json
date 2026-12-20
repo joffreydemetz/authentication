@@ -1,11 +1,12 @@
 {
     "name": "jdz/authentication",
     "type": "library",
-    "description": "Basic Authentication Library",
+    "description": "Credential checking through a chain of connectors: fixed credentials, an in-memory user list, a jdz/database table",
     "keywords": [
         "JDZ",
         "authentication",
-        "core"
+        "login",
+        "password"
     ],
     "homepage": "https://jdz.joffreydemetz.com/authentication",
     "license": "MIT",
@@ -22,14 +23,10 @@
     },
     "require-dev": {
         "phpunit/phpunit": "^11.0",
-        "jdz/database": "^2.1",
-        "jdz/data": "^2.0"
+        "jdz/database": "^2.1"
     },
     "suggest": {
-        "jdz/database": "For DatabaseConnector support with jdz/database",
-        "ext-pdo": "For PDO-based DatabaseConnector support",
-        "ext-pdo_sqlite": "For SQLite support in DatabaseConnector",
-        "ext-pdo_mysql": "For MySQL support in DatabaseConnector"
+        "jdz/database": "Needed by DatabaseConnector (its drivers need their own PDO / mysqli extension)"
     },
     "autoload": {
         "psr-4": {

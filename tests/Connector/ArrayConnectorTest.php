@@ -113,27 +113,82 @@ class ArrayConnectorTest extends TestCase
     }
 
     /**
-     * An unknown user goes through the same hasher verification as a known one (against
-     * one fixed bcrypt hash), so the response time does not tell whether the account exists;
-     * the outcome of that check is thrown away.
+     * An unknown user goes through the same hasher verification as a known one, against a
+     * hash the connector stores (so in the hasher's own format and cost: a hasher of another
+     * algorithm is never handed a bcrypt hash it may not read), so the response time does
+     * not tell whether the account exists; the outcome of that check is thrown away.
      */
     #[DataProvider('dummyVerifications')]
     public function testAnUnknownUserStillCostsAPasswordVerification(bool $verifies): void
     {
-        $connector = new ArrayConnector($this->createRecordingHasher($verifies));
-        $connector->addUser('admin', 'secret', 1);
+        $connector = new ArrayConnector($this->createRecordingHasher($verifies), [
+            'admin' => ['id' => 1, 'password' => 'argon:admin'],
+            'editor' => ['id' => 2, 'password' => 'argon:editor'],
+        ]);
 
         $first = $connector->authenticate(['identifier' => 'nobody', 'password' => 'secret']);
         $second = $connector->authenticate(['identifier' => 'somebody-else', 'password' => 'other']);
 
         $this->assertSame(AuthStatusEnum::USER_NOT_FOUND, $first->getStatus());
         $this->assertSame(AuthStatusEnum::USER_NOT_FOUND, $second->getStatus());
-        $this->assertSame(['secret', 'other'], array_column($this->verified, 0));
+        $this->assertSame([['secret', 'argon:admin'], ['other', 'argon:admin']], $this->verified);
+    }
+
+    /**
+     * With no user at all there is no account to hide: the fixed bcrypt hash is used.
+     */
+    public function testWithoutUsersTheDummyCheckRunsAgainstTheFixedHash(): void
+    {
+        $connector = new ArrayConnector($this->createRecordingHasher(false));
+
+        $result = $connector->authenticate(['identifier' => 'nobody', 'password' => 'secret']);
+
+        $this->assertSame(AuthStatusEnum::USER_NOT_FOUND, $result->getStatus());
+        $this->assertSame('secret', $this->verified[0][0] ?? null);
         $this->assertSame(
             ['algo' => '2y', 'algoName' => 'bcrypt', 'options' => ['cost' => 12]],
             password_get_info($this->verified[0][1] ?? '')
         );
-        $this->assertSame($this->verified[0][1], $this->verified[1][1]);
+    }
+
+    /**
+     * Users given to the constructor are taken as they are: an id given as a numeric string
+     * is read as an int, a missing or non-numeric one as no id, a missing password as one
+     * nothing matches — never a TypeError or an "Undefined array key" warning at login.
+     */
+    #[DataProvider('preloadedShapes')]
+    public function testPreloadedUsersOfAnyShapeAreNotAnError(array $user, string $password, AuthStatusEnum $status, ?int $id): void
+    {
+        $connector = new ArrayConnector($this->createPasswordHasher(), ['admin' => $user], true);
+
+        $result = $connector->authenticate(['identifier' => 'admin', 'password' => $password]);
+
+        $this->assertSame([$status, $id], [$result->getStatus(), $result->getUserId()]);
+    }
+
+    public static function preloadedShapes(): array
+    {
+        return [
+            'an id given as a string' => [['id' => '7', 'password' => 'secret'], 'secret', AuthStatusEnum::SUCCESS, 7],
+            'no id' => [['password' => 'secret'], 'secret', AuthStatusEnum::SUCCESS, null],
+            'a non-numeric id' => [['id' => 'seven', 'password' => 'secret'], 'secret', AuthStatusEnum::SUCCESS, null],
+            'no password' => [['id' => 7], 'secret', AuthStatusEnum::INVALID_PASSWORD, null],
+        ];
+    }
+
+    /**
+     * Display data of another scalar type is read as text (it was a TypeError after a
+     * correct password).
+     */
+    public function testNonStringUserDataIsReadAsText(): void
+    {
+        $connector = new ArrayConnector($this->createPasswordHasher(), [
+            'admin' => ['id' => 1, 'password' => 'secret', 'firstname' => 0, 'lastname' => 1.5, 'email' => 42],
+        ], true);
+
+        $result = $connector->authenticate(['identifier' => 'admin', 'password' => 'secret']);
+
+        $this->assertSame(['0', '1.5', '42'], [$result->getFirstname(), $result->getLastname(), $result->getEmail()]);
     }
 
     public static function dummyVerifications(): array

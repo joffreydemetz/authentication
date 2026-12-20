@@ -12,11 +12,23 @@ namespace JDZ\Authentication;
 use JDZ\Authentication\Contract\AuthenticationInterface;
 use JDZ\Authentication\Contract\ConnectorInterface;
 
+/**
+ * A chain of connectors that check credentials: the first one that knows the user decides.
+ */
 class Authentication implements AuthenticationInterface
 {
+    /**
+     * Trimmed around the identifier: trim()'s default list plus the form feed, which PHP 8.6
+     * strips by default and 8.2-8.5 did not — the same identifier on every version.
+     */
+    private const WHITESPACE = " \n\r\t\v\0\f";
+
     /** @var array{connector: ConnectorInterface, priority: int}[] */
     protected array $connectors = [];
 
+    /**
+     * Adds a connector; connectors run by descending priority, then in the order added.
+     */
     public function addConnector(ConnectorInterface $connector, int $priority = 0): static
     {
         $this->connectors[] = [
@@ -29,6 +41,19 @@ class Authentication implements AuthenticationInterface
         return $this;
     }
 
+    /**
+     * Checks the credentials against the connectors. The identifier is read from
+     * `identifier`, else `email`, else `username` (trimmed), the password from `password`;
+     * an empty one fails before any connector runs. Each connector that supports the
+     * credentials is tried in turn: a success is returned stamped with the identifier, a
+     * USER_NOT_FOUND falls through to the next connector, any other failure stops the chain.
+     * When no connector knows the user, the result is USER_NOT_FOUND.
+     *
+     * Each connector that does not know the user spends one dummy password check, so with
+     * several connectors an unknown identifier costs more than a user of the first one.
+     *
+     * @param array<string,mixed> $credentials
+     */
     public function authenticate(array $credentials): AuthenticationResult
     {
         $normalizedCredentials = $this->normalize($credentials);
@@ -69,6 +94,12 @@ class Authentication implements AuthenticationInterface
         );
     }
 
+    /**
+     * Whether at least one connector supports the credentials, normalised as authenticate()
+     * does.
+     *
+     * @param array<string,mixed> $credentials
+     */
     public function supports(array $credentials): bool
     {
         // the credentials the connectors would get from authenticate()
@@ -88,12 +119,13 @@ class Authentication implements AuthenticationInterface
      * strings. Visitors control these values: a number is read as text, anything
      * else (an array, a boolean) as missing — never a TypeError.
      *
+     * @param array<string,mixed> $credentials
      * @return array{identifier: string, password: string}
      */
     private function normalize(array $credentials): array
     {
         return [
-            'identifier' => trim(self::credential($credentials['identifier'] ?? $credentials['email'] ?? $credentials['username'] ?? '')),
+            'identifier' => trim(self::credential($credentials['identifier'] ?? $credentials['email'] ?? $credentials['username'] ?? ''), self::WHITESPACE),
             'password' => self::credential($credentials['password'] ?? ''),
         ];
     }
@@ -104,6 +136,8 @@ class Authentication implements AuthenticationInterface
     }
 
     /**
+     * The connectors, in the order they run.
+     *
      * @return ConnectorInterface[]
      */
     public function getConnectors(): array

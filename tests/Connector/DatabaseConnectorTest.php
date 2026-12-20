@@ -373,6 +373,31 @@ class DatabaseConnectorTest extends TestCase
         ], $result->toArray());
     }
 
+    /**
+     * A driver that returns native types (PDO with emulated prepares off) gives ints and
+     * floats: they are read as text, a value of any other type is left out (both were a
+     * TypeError after a correct password).
+     */
+    public function testNativelyTypedColumnsAreReadAsText(): void
+    {
+        $row = self::row([
+            'id' => 42,
+            'username' => 1234,
+            'firstname' => 0,
+            'lastname' => 2.5,
+            'email' => null,
+        ]);
+        $connector = (new DatabaseConnector($this->database($row)))
+            ->setExtraColumns(['username', 'firstname', 'lastname']);
+
+        $result = $connector->authenticate(['identifier' => 'test@example.com', 'password' => 'correctpass']);
+
+        $this->assertSame(
+            [42, '1234', '0', '2.5', ''],
+            [$result->getUserId(), $result->getUsername(), $result->getFirstname(), $result->getLastname(), $result->getEmail()]
+        );
+    }
+
     public function testAuthenticateWithUserWithoutId(): void
     {
         $row = self::row();

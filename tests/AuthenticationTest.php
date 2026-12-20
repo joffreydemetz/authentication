@@ -353,6 +353,8 @@ class AuthenticationTest extends TestCase
             // empty() refused "0": a valid identifier or password
             'the identifier "0"' => ['0', 'secret', ['identifier' => '0', 'password' => 'secret']],
             'the identifier " 0 ", trimmed' => ['0', 'secret', ['identifier' => ' 0 ', 'password' => 'secret']],
+            // PHP 8.6 trim() strips a form feed, 8.2-8.5 did not: stripped on every version
+            'an identifier around form feeds, trimmed' => ['bob', 'secret', ['identifier' => "\f\t bob\f", 'password' => 'secret']],
             'the password "0"' => ['bob', '0', ['identifier' => 'bob', 'password' => '0']],
             // a number from a JSON body used to be a TypeError (a 500)
             'a numeric identifier' => ['42', 'secret', ['identifier' => 42, 'password' => 'secret']],

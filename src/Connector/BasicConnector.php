@@ -11,12 +11,20 @@ namespace JDZ\Authentication\Connector;
 use JDZ\Authentication\AuthenticationResult;
 use JDZ\Authentication\AuthStatusEnum;
 
+/**
+ * One identifier and its password, plain or already hashed (any password_hash() format).
+ */
 class BasicConnector extends AbstractConnector
 {
     protected string $name = 'basic';
     protected string $identifier;
+
+    /** The password as given until the first login, then its hash (a given hash is kept). */
     protected string $password;
 
+    /**
+     * @throws \InvalidArgumentException when the identifier or the password is empty
+     */
     public function __construct(string $identifier, string $password)
     {
         if ($identifier === '' || $password === '') {
@@ -24,19 +32,25 @@ class BasicConnector extends AbstractConnector
         }
 
         $this->identifier = $identifier;
-
-        // Hash the password if not already hashed
-        if (!password_get_info($password)['algo']) {
-            $this->password = password_hash($password, PASSWORD_DEFAULT);
-        } else {
-            $this->password = $password;
-        }
+        // a plain password is hashed at the first login, not on every request that builds the connector
+        $this->password = $password;
     }
 
+    /**
+     * Checks the credentials against the one identifier and password. The first call
+     * hashes a plain password (bcrypt cost 12, the dummy hash's cost) whatever the
+     * identifier, so a known and an unknown identifier cost the same.
+     *
+     * @param array<string,mixed> $credentials
+     */
     public function authenticate(array $credentials): AuthenticationResult
     {
         $identifier = $credentials['identifier'] ?? '';
         $password = $credentials['password'] ?? '';
+
+        if (null === password_get_info($this->password)['algo']) {
+            $this->password = password_hash($this->password, PASSWORD_BCRYPT, ['cost' => 12]);
+        }
 
         if ($identifier !== $this->identifier) {
             return $this->createUserNotFoundResult($password);
