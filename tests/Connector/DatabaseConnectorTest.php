@@ -68,7 +68,7 @@ class DatabaseConnectorTest extends TestCase
         $database->method('loadAssoc')->willReturn($row);
         // MySQL-style quoting, as the real drivers do
         $database->method('quoteName')->willReturnCallback(
-            fn (string $name, ?string $as = null): string => '`' . str_replace('.', '`.`', $name) . '`' . (null !== $as ? ' AS `' . $as . '`' : '')
+            fn(string $name, ?string $as = null): string => '`' . str_replace('.', '`.`', $name) . '`' . (null !== $as ? ' AS `' . $as . '`' : ''),
         );
 
         return $database;
@@ -157,11 +157,11 @@ class DatabaseConnectorTest extends TestCase
             ],
             // 3.6.9: the names are quoted (they were concatenated): a keyword or a space works
             'setIdentifierColumn: a column named like a keyword' => [
-                static fn (DatabaseConnector $c) => $c->setIdentifierColumn('order'),
+                static fn(DatabaseConnector $c) => $c->setIdentifierColumn('order'),
                 self::sql('SELECT `id`, `order`, `password`', 'FROM `#__user`', 'WHERE `order` = :identifier'),
             ],
             'setTable: a table with a space in its name' => [
-                static fn (DatabaseConnector $c) => $c->setTable('my users'),
+                static fn(DatabaseConnector $c) => $c->setTable('my users'),
                 self::sql('SELECT `id`, `email`, `password`', 'FROM `#__my users`', 'WHERE `email` = :identifier'),
             ],
             'setCheckBanned selects the banned column' => [
@@ -327,7 +327,7 @@ class DatabaseConnectorTest extends TestCase
         $this->assertSame('correctpass', $connector->verified[0][0]);
         $this->assertSame(
             ['algo' => '2y', 'algoName' => 'bcrypt', 'options' => ['cost' => 12]],
-            password_get_info($connector->verified[0][1])
+            password_get_info($connector->verified[0][1]),
         );
     }
 
@@ -394,7 +394,7 @@ class DatabaseConnectorTest extends TestCase
 
         $this->assertSame(
             [42, '1234', '0', '2.5', ''],
-            [$result->getUserId(), $result->getUsername(), $result->getFirstname(), $result->getLastname(), $result->getEmail()]
+            [$result->getUserId(), $result->getUsername(), $result->getFirstname(), $result->getLastname(), $result->getEmail()],
         );
     }
 

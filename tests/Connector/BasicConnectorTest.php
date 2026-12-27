@@ -104,7 +104,7 @@ class BasicConnectorTest extends TestCase
         $this->assertNotSame($stored, $connector->verified[0][1]);
         $this->assertSame(
             ['algo' => '2y', 'algoName' => 'bcrypt', 'options' => ['cost' => 12]],
-            password_get_info($connector->verified[0][1])
+            password_get_info($connector->verified[0][1]),
         );
     }
 
@@ -195,7 +195,7 @@ class BasicConnectorTest extends TestCase
 
         $this->assertSame(
             ['algo' => '2y', 'algoName' => 'bcrypt', 'options' => ['cost' => 12]],
-            password_get_info($hash)
+            password_get_info($hash),
         );
         $this->assertTrue(password_verify('testpassword', $hash));
         $this->assertSame($hash, self::stored($connector));

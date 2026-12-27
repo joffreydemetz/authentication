@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 /**
@@ -25,7 +26,7 @@ class AuthenticationException extends \Exception
         AuthStatusEnum $status,
         string $message = '',
         int $code = 0,
-        ?\Throwable $previous = null
+        ?\Throwable $previous = null,
     ) {
         $this->status = $status;
         // an empty message falls back to the status one ("0" is a message)

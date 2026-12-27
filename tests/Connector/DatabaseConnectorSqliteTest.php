@@ -66,12 +66,12 @@ class DatabaseConnectorSqliteTest extends TestCase
                 ['identifier' => 'ann@example.com', 'password' => 'wrong'],
                 ['identifier' => 'nobody@example.com', 'password' => 'secret'],
                 ['identifier' => 'bob@example.com', 'password' => 'secret'],
-            ]
+            ],
         );
 
         $this->assertSame(
             [AuthStatusEnum::SUCCESS, AuthStatusEnum::INVALID_PASSWORD, AuthStatusEnum::USER_NOT_FOUND, AuthStatusEnum::USER_BANNED],
-            $outcomes
+            $outcomes,
         );
         $this->assertSame('Ann', $auth->authenticate(['email' => 'ann@example.com', 'password' => 'secret'])->getFirstname());
     }

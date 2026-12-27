@@ -67,7 +67,7 @@ class PdoProfileConnector extends AbstractConnector
 
         $result = $this->createSuccessResult(
             isset($user['id']) ? (int) $user['id'] : null,
-            $user
+            $user,
         );
 
         // Add language preference to custom data

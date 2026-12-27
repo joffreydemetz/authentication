@@ -26,7 +26,7 @@ class ArrayConnectorTest extends TestCase
         $hasher = $this->createStub(PasswordHasherInterface::class);
         $hasher->method('hash')->willReturnCallback(static fn(string $plain): string => 'hashed:' . $plain);
         $hasher->method('verify')->willReturnCallback(
-            static fn(string $plain, string $hashed): bool => $hashed === 'hashed:' . $plain
+            static fn(string $plain, string $hashed): bool => $hashed === 'hashed:' . $plain,
         );
 
         return $hasher;
@@ -42,7 +42,7 @@ class ArrayConnectorTest extends TestCase
             function (string $plain, string $hashed) use ($verifies): bool {
                 $this->verified[] = [$plain, $hashed];
                 return $verifies;
-            }
+            },
         );
 
         return $hasher;
@@ -147,7 +147,7 @@ class ArrayConnectorTest extends TestCase
         $this->assertSame('secret', $this->verified[0][0] ?? null);
         $this->assertSame(
             ['algo' => '2y', 'algoName' => 'bcrypt', 'options' => ['cost' => 12]],
-            password_get_info($this->verified[0][1] ?? '')
+            password_get_info($this->verified[0][1] ?? ''),
         );
     }
 
@@ -253,7 +253,7 @@ class ArrayConnectorTest extends TestCase
         $this->assertTrue($connector->authenticate(['identifier' => 'admin', 'password' => 'plain123'])->isSuccess());
         $this->assertSame(
             AuthStatusEnum::USER_NOT_FOUND,
-            $connector->authenticate(['identifier' => 'nobody', 'password' => 'plain123'])->getStatus()
+            $connector->authenticate(['identifier' => 'nobody', 'password' => 'plain123'])->getStatus(),
         );
     }
 

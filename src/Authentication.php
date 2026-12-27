@@ -90,7 +90,7 @@ class Authentication implements AuthenticationInterface
 
         return AuthenticationResult::failure(
             AuthStatusEnum::USER_NOT_FOUND,
-            'Invalid credentials'
+            'Invalid credentials',
         );
     }
 

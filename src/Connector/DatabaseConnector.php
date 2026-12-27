@@ -93,7 +93,7 @@ class DatabaseConnector extends AbstractConnector
 
         return $this->createSuccessResult(
             isset($user['id']) ? (int) $user['id'] : null,
-            $user
+            $user,
         );
     }
 
@@ -122,7 +122,7 @@ class DatabaseConnector extends AbstractConnector
 
         // the names come from the config only, quoted anyway: a keyword or a space works
         // and nothing can ride on them (they used to be concatenated)
-        $quote = fn (string $name): string => $this->database->quoteName($name);
+        $quote = fn(string $name): string => $this->database->quoteName($name);
 
         $query = (new SelectQuery())
             ->select(array_map($quote, array_unique($columns)))

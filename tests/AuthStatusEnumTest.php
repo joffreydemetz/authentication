@@ -41,7 +41,7 @@ class AuthStatusEnumTest extends TestCase
     {
         $successes = array_values(array_filter(
             AuthStatusEnum::cases(),
-            static fn(AuthStatusEnum $status): bool => $status->isSuccess()
+            static fn(AuthStatusEnum $status): bool => $status->isSuccess(),
         ));
 
         $this->assertSame([AuthStatusEnum::SUCCESS], $successes);

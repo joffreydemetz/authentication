@@ -28,7 +28,7 @@ function authenticateUser(array $credentials, Authentication $auth, bool $silent
 
         throw new AuthenticationException(
             $result->getStatus(),
-            $result->getMessage()
+            $result->getMessage(),
         );
     }
 

@@ -33,7 +33,7 @@ class AuthenticationTest extends TestCase
             function (array $credentials) use ($name, $result): AuthenticationResult {
                 $this->calls[] = [$name, $credentials];
                 return $result;
-            }
+            },
         );
 
         return $connector;
@@ -43,7 +43,7 @@ class AuthenticationTest extends TestCase
     {
         return $this->connector(
             $name,
-            AuthenticationResult::failure(AuthStatusEnum::USER_NOT_FOUND, $name . ': unknown user')->setType($name)
+            AuthenticationResult::failure(AuthStatusEnum::USER_NOT_FOUND, $name . ': unknown user')->setType($name),
         );
     }
 
