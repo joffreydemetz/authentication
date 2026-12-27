@@ -15,16 +15,16 @@ use JDZ\Authentication\Contract\ConnectorInterface;
 /**
  * A chain of connectors that check credentials: the first one that knows the user decides.
  */
-class Authentication implements AuthenticationInterface
+final class Authentication implements AuthenticationInterface
 {
     /**
      * Trimmed around the identifier: trim()'s default list plus the form feed, which PHP 8.6
-     * strips by default and 8.2-8.5 did not — the same identifier on every version.
+     * strips by default and 8.5 does not — the same identifier on every version.
      */
-    private const WHITESPACE = " \n\r\t\v\0\f";
+    private const string WHITESPACE = " \n\r\t\v\0\f";
 
-    /** @var array{connector: ConnectorInterface, priority: int}[] */
-    protected array $connectors = [];
+    /** @var list<array{connector: ConnectorInterface, priority: int}> */
+    private array $connectors = [];
 
     /**
      * Adds a connector; connectors run by descending priority, then in the order added.
@@ -54,7 +54,7 @@ class Authentication implements AuthenticationInterface
      *
      * @param array<string,mixed> $credentials
      */
-    public function authenticate(array $credentials): AuthenticationResult
+    public function authenticate(#[\SensitiveParameter] array $credentials): AuthenticationResult
     {
         $normalizedCredentials = $this->normalize($credentials);
         $identifier = $normalizedCredentials['identifier'];
@@ -138,7 +138,7 @@ class Authentication implements AuthenticationInterface
     /**
      * The connectors, in the order they run.
      *
-     * @return ConnectorInterface[]
+     * @return list<ConnectorInterface>
      */
     public function getConnectors(): array
     {

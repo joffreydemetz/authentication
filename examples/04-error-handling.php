@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Example 4: Error Handling with Exceptions
  *
@@ -103,8 +105,9 @@ function handleAuthenticationError(AuthStatusEnum $status): void
     $errorMessages = [
         AuthStatusEnum::EMPTY_IDENTIFIER->name => "Please enter your email or username.",
         AuthStatusEnum::EMPTY_PASSWORD->name => "Please enter your password.",
-        AuthStatusEnum::USER_NOT_FOUND->name => "User not found.",
-        AuthStatusEnum::INVALID_PASSWORD->name => "Incorrect password. Please try again.",
+        // the same words for both: a visitor must not learn whether the account exists
+        AuthStatusEnum::USER_NOT_FOUND->name => "Unknown account or wrong password.",
+        AuthStatusEnum::INVALID_PASSWORD->name => "Unknown account or wrong password.",
         AuthStatusEnum::FAILURE->name => "Authentication failed. Please try again.",
     ];
 

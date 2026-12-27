@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * @author    Joffrey Demetz <joffrey.demetz@gmail.com>
  * @license   MIT License; <https://opensource.org/licenses/MIT>
@@ -196,7 +198,7 @@ class DatabaseConnectorTest extends TestCase
     #[DataProvider('constructorOptions')]
     public function testConstructorOptionsShapeTheQuery(array $options, string $sql): void
     {
-        $connector = new DatabaseConnector($this->database(), $options);
+        $connector = new DatabaseConnector($this->database(), ...$options);
 
         $connector->authenticate(['identifier' => 'test@example.com', 'password' => 'correctpass']);
 
@@ -234,9 +236,9 @@ class DatabaseConnectorTest extends TestCase
                 ['bannedColumn' => 'is_blocked', 'confirmedColumn' => 'email_verified'],
                 self::defaultSql(),
             ],
-            'unknown keys are ignored' => [
-                ['tbl_name' => 'members', 'tbl_username_column' => 'username'],
-                self::defaultSql(),
+            'idColumn' => [
+                ['idColumn' => 'uuid'],
+                self::sql('SELECT `uuid`, `email`, `password`', 'FROM `#__user`', 'WHERE `email` = :identifier'),
             ],
         ];
     }
@@ -263,7 +265,7 @@ class DatabaseConnectorTest extends TestCase
     #[DataProvider('outcomes')]
     public function testOutcome(array $options, ?array $row, string $password, AuthStatusEnum $status): void
     {
-        $connector = new DatabaseConnector($this->database($row), $options);
+        $connector = new DatabaseConnector($this->database($row), ...$options);
 
         $result = $connector->authenticate(['identifier' => 'test@example.com', 'password' => $password]);
 
@@ -410,20 +412,65 @@ class DatabaseConnectorTest extends TestCase
         $this->assertNull($result->getUserId());
     }
 
-    /**
-     * Only the documented options are read: `name` (the result type) and `database`
-     * used to be overwritable, and a boolean given as 1 was a TypeError.
-     */
-    public function testOnlyTheDocumentedOptionsAreRead(): void
+    /** @param array<string,mixed> $row */
+    #[DataProvider('userIds')]
+    public function testTheUserIdIsReadFromTheIdColumn(array $row, string $idColumn, int|string|null $id): void
     {
-        $connector = new DatabaseConnector($this->database(['id' => '42', 'email' => 'test@example.com', 'password' => password_hash('correctpass', PASSWORD_BCRYPT, ['cost' => 4]), 'banned' => 1]), [
-            'name' => 'LOCAL',
-            'checkBanned' => 1,
-            'unknown' => 'ignored',
-        ]);
+        $connector = new DatabaseConnector($this->database(self::row($row)), idColumn: $idColumn);
 
         $result = $connector->authenticate(['identifier' => 'test@example.com', 'password' => 'correctpass']);
 
-        $this->assertSame([AuthStatusEnum::USER_BANNED, 'database'], [$result->getStatus(), $result->getType()]);
+        $this->assertSame([true, $id], [$result->isSuccess(), $result->getUserId()]);
+    }
+
+    public static function userIds(): array
+    {
+        return [
+            'an int' => [['id' => 42], 'id', 42],
+            'an int written as text' => [['id' => '42'], 'id', 42],
+            // read as 12 before 4.0.0
+            'a UUID that starts with digits' => [['id' => '12ab34cd-7c1a-7f3e'], 'id', '12ab34cd-7c1a-7f3e'],
+            'a key with a leading zero' => [['id' => '007'], 'id', '007'],
+            'larger than an int' => [['id' => '18446744073709551615'], 'id', '18446744073709551615'],
+            'empty' => [['id' => ''], 'id', null],
+            'another column' => [['id' => 42, 'id_member' => '7'], 'id_member', 7],
+        ];
+    }
+
+    /**
+     * 3.x took the settings as an array and ignored a key it did not know: `checkBaned`
+     * let the banned accounts in.
+     */
+    public function testAMisspeltSettingIsAnError(): void
+    {
+        $this->expectException(\Error::class);
+        $this->expectExceptionMessage('Unknown named parameter $checkBaned');
+
+        new DatabaseConnector($this->database(), ...['checkBaned' => true]);
+    }
+
+    /** A failing database must not put the visitor's password in the error's trace. */
+    public function testThePasswordIsNotInTheTraceOfAnError(): void
+    {
+        $database = $this->createStub(DatabaseInterface::class);
+        // thrown inside the call, for the trace to hold the frames above it
+        $database->method('quoteName')->willReturnCallback(static fn(): string => throw new \RuntimeException('server gone'));
+        $auth = (new Authentication())->addConnector(new DatabaseConnector($database));
+
+        // the arguments are only in the trace when this is off (php.ini-production turns it on)
+        $ignoreArgs = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $auth->authenticate(['identifier' => 'test@example.com', 'password' => 'correctpass']);
+            $this->fail('The database error should come through.');
+        } catch (\RuntimeException $e) {
+            $calls = array_filter($e->getTrace(), static fn(array $frame): bool => 'authenticate' === $frame['function']);
+
+            $this->assertCount(2, $calls);
+            foreach ($calls as $frame) {
+                $this->assertInstanceOf(\SensitiveParameterValue::class, $frame['args'][0] ?? null);
+            }
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $ignoreArgs);
+        }
     }
 }

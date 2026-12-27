@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Example 3: Database authentication with the built-in DatabaseConnector
  *
@@ -64,18 +66,18 @@ foreach ($users as [$email, $password, $username, $firstname, $lastname, $banned
     echo "   - {$email}\n";
 }
 
-// 2. The connector: table and columns (the defaults are shown), the checks to run
+// 2. The connector: table and columns (these are the defaults), the checks to run
 echo "\n2. Setting up authentication...\n";
-$connector = (new DatabaseConnector($db))
-    ->setTable('user')                 // #__user
-    ->setIdentifierColumn('email')
-    ->setPasswordColumn('password')
-    ->setExtraColumns(['username', 'firstname', 'lastname'])
-    ->setCheckBanned(true)             // `banned` set      -> USER_BANNED
-    ->setCheckConfirmed(true);         // `confirmed` empty -> USER_NOT_CONFIRMED
-
-// the same settings as an options array:
-// new DatabaseConnector($db, ['table' => 'user', 'extraColumns' => [...], 'checkBanned' => true, ...]);
+$connector = new DatabaseConnector(
+    $db,
+    table: 'user',                     // #__user
+    idColumn: 'id',
+    identifierColumn: 'email',
+    passwordColumn: 'password',
+    extraColumns: ['username', 'firstname', 'lastname'],
+    checkBanned: true,                 // `banned` set      -> USER_BANNED
+    checkConfirmed: true,              // `confirmed` empty -> USER_NOT_CONFIRMED
+);
 
 $auth = (new Authentication())->addConnector($connector);
 

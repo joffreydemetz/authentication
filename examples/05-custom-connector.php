@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Example 5: A connector of your own (PDO, user data, account status)
  *
@@ -27,20 +29,16 @@ use JDZ\Authentication\Connector\AbstractConnector;
 class PdoProfileConnector extends AbstractConnector
 {
     protected string $name = 'pdo';
-    protected \PDO $pdo;
-    protected string $table;
-    protected string $identifierColumn;
-    protected string $passwordColumn;
 
-    public function __construct(\PDO $pdo, array $config = [])
-    {
-        $this->pdo = $pdo;
-        $this->table = $config['table'] ?? 'users';
-        $this->identifierColumn = $config['identifier_column'] ?? 'email';
-        $this->passwordColumn = $config['password_column'] ?? 'password';
-    }
+    public function __construct(
+        private \PDO $pdo,
+        private string $table = 'users',
+        private string $identifierColumn = 'email',
+        private string $passwordColumn = 'password',
+    ) {}
 
-    public function authenticate(array $credentials): AuthenticationResult
+    // #[\SensitiveParameter]: a database error does not show the password in its trace
+    public function authenticate(#[\SensitiveParameter] array $credentials): AuthenticationResult
     {
         $identifier = $credentials['identifier'] ?? '';
         $password = $credentials['password'] ?? '';
@@ -65,10 +63,7 @@ class PdoProfileConnector extends AbstractConnector
             return $this->createFailureResult(AuthStatusEnum::USER_BANNED);
         }
 
-        $result = $this->createSuccessResult(
-            isset($user['id']) ? (int) $user['id'] : null,
-            $user,
-        );
+        $result = $this->createSuccessResult(self::userId($user['id'] ?? null), $user);
 
         // Add language preference to custom data
         if (isset($user['language'])) {
@@ -165,11 +160,7 @@ try {
     echo "\n3. Configuring authentication...\n";
     $auth = new Authentication();
 
-    $dbConnector = new PdoProfileConnector($pdo, [
-        'table' => 'users',
-        'identifier_column' => 'email',
-        'password_column' => 'password',
-    ]);
+    $dbConnector = new PdoProfileConnector($pdo, table: 'users', identifierColumn: 'email');
 
     $auth->addConnector($dbConnector);
 

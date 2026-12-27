@@ -22,8 +22,8 @@ composer require jdz/authentication
 
 ## Requirements
 
-- PHP 8.2 or higher (tested on PHP 8.2 to 8.6)
-- Optional: `jdz/database` (^2.1) — only needed by `DatabaseConnector`
+- PHP 8.5 or higher (tested on 8.5 and 8.6); on PHP 8.2 to 8.4, use the 3.7 line (`^3.7`)
+- Optional: `jdz/database` (^2.4 or ^3.0) — only needed by `DatabaseConnector`
 
 ## Quick Start
 
@@ -69,28 +69,32 @@ usual case) the response time does not tell whether the account exists.
 
 `ArrayConnector` stores the users given to its constructor as they are: their
 `password` must already be the hasher's hash (or the plain password in plain
-mode); `addUser()` hashes for you. `PasswordHasherInterface::needsRehash()` is
-deprecated: nothing in this package calls it, and it leaves the interface in 4.0.0.
+mode); `addUser()` hashes for you.
 
-`DatabaseConnector` reads the `#__user` table by default (`email` / `password`
-columns; the user id is read from the `id` column). Settings are passed in the
-constructor's `$options` array (keyed by property name: `table`,
-`identifierColumn`, `passwordColumn`, `bannedColumn`, `confirmedColumn`,
-`extraColumns`, `checkBanned`, `checkConfirmed`) or, for most, set fluently:
+`DatabaseConnector` reads the `#__user` table by default, with the `id`, `email` and
+`password` columns. Name the settings you change:
 
 ```php
 use JDZ\Authentication\Connector\DatabaseConnector;
 
-$connector = (new DatabaseConnector($database))   // JDZ\Database\Contract\DatabaseInterface
-    ->setTable('user')
-    ->setIdentifierColumn('email')
-    ->setPasswordColumn('password')
-    ->setExtraColumns(['username', 'firstname', 'lastname'])
-    ->setCheckBanned(true)       // `banned` column set   -> USER_BANNED
-    ->setCheckConfirmed(true);   // `confirmed` column empty -> USER_NOT_CONFIRMED
+$connector = new DatabaseConnector(
+    $database,                     // JDZ\Database\Contract\DatabaseInterface
+    table: 'user',
+    idColumn: 'id',                // the user id: an int, or a string (UUID)
+    identifierColumn: 'email',
+    passwordColumn: 'password',
+    extraColumns: ['username', 'firstname', 'lastname'],
+    checkBanned: true,             // `banned` column set      -> USER_BANNED
+    bannedColumn: 'banned',
+    checkConfirmed: true,          // `confirmed` column empty -> USER_NOT_CONFIRMED
+    confirmedColumn: 'confirmed',
+);
 
 $auth->addConnector($connector, 10);
 ```
+
+`setTable()`, `setIdentifierColumn()`, `setPasswordColumn()`, `setExtraColumns()`,
+`setCheckBanned()` and `setCheckConfirmed()` change them afterwards.
 
 The banned and confirmed checks run after the password: only someone who knows
 the password learns that an account is suspended or unconfirmed.
@@ -107,7 +111,12 @@ password alike:
 2. `verifyPassword($password, $storedHash)`; wrong: `createFailureResult(AuthStatusEnum::INVALID_PASSWORD)`;
 3. only then the account checks (`USER_BANNED`, `USER_NOT_CONFIRMED`, `ACCOUNT_LOCKED`);
 4. `createSuccessResult($userId, $userData)` (`email`, `username`, `firstname`,
-   `lastname` are read from `$userData`).
+   `lastname` are read from `$userData`); `self::userId($row['id'])` gives the id of a
+   database row: an int for an integer, the text for any other key.
+
+Put `#[\SensitiveParameter]` on the parameters that carry the password, as the
+connectors here do: an error thrown while you look the user up then does not show it
+in its trace.
 
 The dummy hash is bcrypt, cost 12 (`AbstractConnector::DUMMY_HASH`). If your
 stored hashes use another algorithm or cost, override `dummyHash()` to return
@@ -163,7 +172,7 @@ Demonstrates:
 
 Demonstrates:
 - Opening a jdz/database connection (SQLite in memory, with a table prefix)
-- Configuring `DatabaseConnector`: table, columns, extra display columns
+- Configuring `DatabaseConnector` with named arguments: table, columns, extra display columns
 - The banned and unconfirmed checks
 - The outcome of each case: success, wrong password, unknown account, banned, unconfirmed
 
@@ -223,7 +232,6 @@ The test suite covers:
 - **Connector/ArrayConnectorTest**: the array connector with hashed and plain passwords
 - **Connector/DatabaseConnectorTest**: the database connector against a mocked `DatabaseInterface`, including banned / unconfirmed checks
 - **Connector/DatabaseConnectorSqliteTest**: the database connector on a real SQLite database, with and without a table prefix
-- **Connector/LegacyConnectorInterfaceTest**: the deprecated `Connector\ConnectorInterface` alias
 
 Tests fail on any PHP deprecation.
 
@@ -271,7 +279,7 @@ The `AuthenticationResult` object provides the following methods:
 $result->isSuccess();       // bool - Check if authentication succeeded
 $result->getStatus();       // AuthStatusEnum - Get the status enum
 $result->getMessage();      // string - Get error message (or status message)
-$result->getUserId();       // ?int - Get user ID (if available)
+$result->getUserId();       // int|string|null - Get user ID (if available)
 $result->getIdentifier();   // string - Get the identifier used
 $result->getEmail();        // string - Get user email
 $result->getUsername();     // string - Get username
@@ -285,7 +293,7 @@ $result->toArray();         // array - Convert to array
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md); [UPGRADE.md](UPGRADE.md) lists what 4.0.0 changes.
+See [CHANGELOG.md](CHANGELOG.md); [UPGRADE.md](UPGRADE.md) shows how to move from 3.x to 4.0.0.
 
 ## License
 

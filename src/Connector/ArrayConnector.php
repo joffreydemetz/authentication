@@ -6,7 +6,6 @@ namespace JDZ\Authentication\Connector;
 
 use JDZ\Authentication\AuthenticationResult;
 use JDZ\Authentication\AuthStatusEnum;
-use JDZ\Authentication\Connector\AbstractConnector;
 use JDZ\Authentication\Contract\PasswordHasherInterface;
 
 /**
@@ -25,20 +24,19 @@ class ArrayConnector extends AbstractConnector
      */
     protected array $users = [];
 
-    protected PasswordHasherInterface $passwordHasher;
-    protected bool $plainPasswords = false;
-
     /**
      * $users are stored as given: their `password` must already be the hasher's hash (or
      * the plain password with $plainPasswords); addUser() hashes for you.
      *
      * @param array<string, array<string,mixed>> $users identifier => [id, password, email, firstname, lastname]
      */
-    public function __construct(PasswordHasherInterface $passwordHasher, array $users = [], bool $plainPasswords = false)
-    {
-        $this->passwordHasher = $passwordHasher;
+    public function __construct(
+        protected PasswordHasherInterface $passwordHasher,
+        #[\SensitiveParameter]
+        array $users = [],
+        protected bool $plainPasswords = false,
+    ) {
         $this->users = $users;
-        $this->plainPasswords = $plainPasswords;
     }
 
     /**
@@ -48,7 +46,7 @@ class ArrayConnector extends AbstractConnector
      *
      * @param array<string,mixed> $data
      */
-    public function addUser(string $identifier, string $password, int $id, array $data = []): void
+    public function addUser(string $identifier, #[\SensitiveParameter] string $password, int|string $id, array $data = []): void
     {
         $this->users[$identifier] = array_merge($data, [
             'id' => $id,
@@ -57,16 +55,15 @@ class ArrayConnector extends AbstractConnector
     }
 
     /**
-     * Checks the credentials against the user list. A user's id given as a numeric string
-     * is read as an int, a missing or non-numeric one as no id; a user without a password
-     * never matches.
+     * Checks the credentials against the user list. A user's id given as an integer in text
+     * is read as an int, any other text as it is; a user without a password never matches.
      *
-     * @param array<string,mixed> $credentials
+     * @param array{identifier?: string, password?: string} $credentials
      */
-    public function authenticate(array $credentials): AuthenticationResult
+    public function authenticate(#[\SensitiveParameter] array $credentials): AuthenticationResult
     {
-        $identifier = $credentials['identifier'];
-        $password = $credentials['password'];
+        $identifier = $credentials['identifier'] ?? '';
+        $password = $credentials['password'] ?? '';
 
         if (!isset($this->users[$identifier])) {
             return $this->createUserNotFoundResult($password);
@@ -80,9 +77,7 @@ class ArrayConnector extends AbstractConnector
             return $this->createFailureResult(AuthStatusEnum::INVALID_PASSWORD);
         }
 
-        $id = $user['id'] ?? null;
-
-        return $this->createSuccessResult(is_int($id) || (is_string($id) && ctype_digit($id)) ? (int) $id : null, [
+        return $this->createSuccessResult(self::userId($user['id'] ?? null), [
             'email' => $user['email'] ?? $identifier,
             'firstname' => $user['firstname'] ?? '',
             'lastname' => $user['lastname'] ?? '',
@@ -106,7 +101,7 @@ class ArrayConnector extends AbstractConnector
      * Through the password hasher; in plain-password mode, $hashedPassword is the stored
      * plain password and the two are compared.
      */
-    protected function verifyPassword(string $password, string $hashedPassword): bool
+    protected function verifyPassword(#[\SensitiveParameter] string $password, string $hashedPassword): bool
     {
         return $this->plainPasswords
             ? \hash_equals($hashedPassword, $password)

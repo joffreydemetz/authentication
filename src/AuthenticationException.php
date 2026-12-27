@@ -13,22 +13,19 @@ namespace JDZ\Authentication;
  * A failed authentication as an exception, for code that throws on failure; this
  * package itself returns results and never throws it.
  */
-class AuthenticationException extends \Exception
+final class AuthenticationException extends \Exception
 {
-    protected AuthStatusEnum $status;
-
     /**
      * @param  AuthStatusEnum  $status   The failure status
      * @param  string          $message  Empty: the status message
      * @param  int             $code     0: the status value
      */
     public function __construct(
-        AuthStatusEnum $status,
+        private readonly AuthStatusEnum $status,
         string $message = '',
         int $code = 0,
         ?\Throwable $previous = null,
     ) {
-        $this->status = $status;
         // an empty message falls back to the status one ("0" is a message)
         parent::__construct('' !== $message ? $message : $status->message(), $code ?: $status->value, $previous);
     }
@@ -40,8 +37,8 @@ class AuthenticationException extends \Exception
     }
 
     /** An exception with the status message and code. */
-    public static function fromStatus(AuthStatusEnum $status): static
+    public static function fromStatus(AuthStatusEnum $status): self
     {
-        return new static($status);
+        return new self($status);
     }
 }

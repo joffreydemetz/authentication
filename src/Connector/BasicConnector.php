@@ -26,7 +26,7 @@ class BasicConnector extends AbstractConnector
     /**
      * @throws \InvalidArgumentException when the identifier or the password is empty
      */
-    public function __construct(string $identifier, string $password)
+    public function __construct(string $identifier, #[\SensitiveParameter] string $password)
     {
         if ($identifier === '' || $password === '') {
             throw new \InvalidArgumentException('Identifier and password must be provided.');
@@ -42,9 +42,9 @@ class BasicConnector extends AbstractConnector
      * hashes a plain password (bcrypt cost 12, the dummy hash's cost) whatever the
      * identifier, so a known and an unknown identifier cost the same.
      *
-     * @param array<string,mixed> $credentials
+     * @param array{identifier?: string, password?: string} $credentials
      */
-    public function authenticate(array $credentials): AuthenticationResult
+    public function authenticate(#[\SensitiveParameter] array $credentials): AuthenticationResult
     {
         $identifier = $credentials['identifier'] ?? '';
         $password = $credentials['password'] ?? '';

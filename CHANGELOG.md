@@ -2,6 +2,45 @@
 
 All notable changes to `jdz/authentication`. Versions follow [semantic versioning](https://semver.org/).
 
+## 4.0.0 — 2026-12-27
+
+PHP >= 8.5, tested on 8.5 and 8.6. A login gives the same outcome as in 3.7. The 3.7 line stays open for
+fixes on PHP 8.2 to 8.4. How to move: [UPGRADE.md](UPGRADE.md).
+
+### Changed
+
+- `DatabaseConnector` takes its settings as named arguments instead of an array. A misspelt setting is
+  an error; 3.x ignored it, so `checkBaned` let banned accounts in.
+- The user id may be a string (a UUID): `getUserId()`, `setUserId()`, `success()`,
+  `createSuccessResult()` and `ArrayConnector::addUser()`. An integer written as text is still read as an
+  int. `DatabaseConnector` cut any other key to its leading digits (`12ab…` was user 12), and
+  `ArrayConnector` dropped a constructor user's text id.
+- `AuthenticationResult`, `AuthenticationException` and `Authentication` are `final`.
+- `AbstractConnector::DUMMY_HASH` is typed `string`.
+- `DatabaseConnector` needs `jdz/database` 2.4 or 3.
+
+### Added
+
+- `DatabaseConnector`: `idColumn` (the key was always `id`).
+- `AbstractConnector::userId()` and `text()`, for connectors of your own.
+- The parameters that carry a password are `#[\SensitiveParameter]`: a database error no longer shows
+  the visitor's password in its trace.
+
+### Fixed
+
+- `ArrayConnector` called directly without an identifier or a password answers "unknown user", as the
+  other connectors do (it was a warning, then a `TypeError`).
+
+### Removed
+
+- `AuthenticationResult::setStatus()`: the outcome is given once, by `success()` or `failure()`.
+- `Connector\ConnectorInterface`: use `Contract\ConnectorInterface`.
+- `PasswordHasherInterface::needsRehash()`.
+
+### Tests
+
+- PHPUnit 13.
+
 ## 3.7.0 — 2026-12-20
 
 PHP 8.2 to 8.6 compatibility; still `php >=8.2`. Read [UPGRADE.md](UPGRADE.md) for what 4.0.0 changes.

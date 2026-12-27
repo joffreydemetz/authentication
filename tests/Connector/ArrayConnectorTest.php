@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * @author    Joffrey Demetz <joffrey.demetz@gmail.com>
  * @license   MIT License; <https://opensource.org/licenses/MIT>
@@ -153,11 +155,11 @@ class ArrayConnectorTest extends TestCase
 
     /**
      * Users given to the constructor are taken as they are: an id given as a numeric string
-     * is read as an int, a missing or non-numeric one as no id, a missing password as one
-     * nothing matches — never a TypeError or an "Undefined array key" warning at login.
+     * is read as an int, any other text as it is, a missing one as no id, a missing password
+     * as one nothing matches — never a TypeError or an "Undefined array key" warning at login.
      */
     #[DataProvider('preloadedShapes')]
-    public function testPreloadedUsersOfAnyShapeAreNotAnError(array $user, string $password, AuthStatusEnum $status, ?int $id): void
+    public function testPreloadedUsersOfAnyShapeAreNotAnError(array $user, string $password, AuthStatusEnum $status, int|string|null $id): void
     {
         $connector = new ArrayConnector($this->createPasswordHasher(), ['admin' => $user], true);
 
@@ -171,7 +173,8 @@ class ArrayConnectorTest extends TestCase
         return [
             'an id given as a string' => [['id' => '7', 'password' => 'secret'], 'secret', AuthStatusEnum::SUCCESS, 7],
             'no id' => [['password' => 'secret'], 'secret', AuthStatusEnum::SUCCESS, null],
-            'a non-numeric id' => [['id' => 'seven', 'password' => 'secret'], 'secret', AuthStatusEnum::SUCCESS, null],
+            'a UUID' => [['id' => '7f3e9d55-0a1b', 'password' => 'secret'], 'secret', AuthStatusEnum::SUCCESS, '7f3e9d55-0a1b'],
+            'an id of another type' => [['id' => ['7'], 'password' => 'secret'], 'secret', AuthStatusEnum::SUCCESS, null],
             'no password' => [['id' => 7], 'secret', AuthStatusEnum::INVALID_PASSWORD, null],
         ];
     }
@@ -189,6 +192,22 @@ class ArrayConnectorTest extends TestCase
         $result = $connector->authenticate(['identifier' => 'admin', 'password' => 'secret']);
 
         $this->assertSame(['0', '1.5', '42'], [$result->getFirstname(), $result->getLastname(), $result->getEmail()]);
+    }
+
+    public function testAddUserTakesAStringId(): void
+    {
+        $connector = new ArrayConnector($this->createPasswordHasher(), [], true);
+        $connector->addUser('admin', 'secret', '7f3e9d55-0a1b');
+
+        $this->assertSame('7f3e9d55-0a1b', $connector->authenticate(['identifier' => 'admin', 'password' => 'secret'])->getUserId());
+    }
+
+    /** Called without going through Authentication: missing credentials are an unknown user, as in the other connectors. */
+    public function testMissingCredentialsAreAnUnknownUser(): void
+    {
+        $connector = new ArrayConnector($this->createPasswordHasher(), ['admin' => ['id' => 1, 'password' => 'secret']], true);
+
+        $this->assertSame(AuthStatusEnum::USER_NOT_FOUND, $connector->authenticate([])->getStatus());
     }
 
     public static function dummyVerifications(): array

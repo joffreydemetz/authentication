@@ -10,39 +10,38 @@ declare(strict_types=1);
 namespace JDZ\Authentication;
 
 /**
- * The outcome of an authentication, with what the connector knows of the user.
+ * The outcome of an authentication, with what the connector knows of the user. The outcome
+ * is given once, by success() or failure(); the rest may be filled in afterwards.
  */
-class AuthenticationResult
+final class AuthenticationResult
 {
-    protected AuthStatusEnum $status;
-    protected ?int $userId = null;
-    protected string $identifier = '';
-    protected string $email = '';
-    protected string $firstname = '';
-    protected string $lastname = '';
-    protected string $username = '';
-    protected string $type = '';
-    protected string $message = '';
-    protected array $data = [];
+    private int|string|null $userId = null;
+    private string $identifier = '';
+    private string $email = '';
+    private string $firstname = '';
+    private string $lastname = '';
+    private string $username = '';
+    private string $type = '';
+    private string $message = '';
+
+    /** @var array<string,mixed> */
+    private array $data = [];
 
     /** A result with this status (FAILURE by default) and nothing else set. */
-    public function __construct(AuthStatusEnum $status = AuthStatusEnum::FAILURE)
-    {
-        $this->status = $status;
-    }
+    public function __construct(private readonly AuthStatusEnum $status = AuthStatusEnum::FAILURE) {}
 
     /** A SUCCESS result for this user id. */
-    public static function success(?int $userId = null): static
+    public static function success(int|string|null $userId = null): self
     {
-        $result = new static(AuthStatusEnum::SUCCESS);
+        $result = new self(AuthStatusEnum::SUCCESS);
         $result->userId = $userId;
         return $result;
     }
 
     /** A failure result; an empty $message falls back to the status message. */
-    public static function failure(AuthStatusEnum $status, string $message = ''): static
+    public static function failure(AuthStatusEnum $status, string $message = ''): self
     {
-        $result = new static($status);
+        $result = new self($status);
         $result->message = $message;
         return $result;
     }
@@ -59,21 +58,14 @@ class AuthenticationResult
         return $this->status;
     }
 
-    /** Replace the outcome. */
-    public function setStatus(AuthStatusEnum $status): static
-    {
-        $this->status = $status;
-        return $this;
-    }
-
-    /** The user's id, when the connector knows one. */
-    public function getUserId(): ?int
+    /** The user's id, when the connector knows one: an int, or a string for a UUID-like key. */
+    public function getUserId(): int|string|null
     {
         return $this->userId;
     }
 
     /** Set the user's id. */
-    public function setUserId(?int $userId): static
+    public function setUserId(int|string|null $userId): static
     {
         $this->userId = $userId;
         return $this;
@@ -148,7 +140,7 @@ class AuthenticationResult
     public function getFullname(): string
     {
         // a name "0" is a name: only empty parts are left out
-        $fullname = implode(' ', array_filter([$this->firstname, $this->lastname], fn($part) => '' !== (string) $part));
+        $fullname = implode(' ', array_filter([$this->firstname, $this->lastname], fn($part) => '' !== $part));
         return '' !== $fullname ? $fullname : ($this->email ?: $this->identifier);
     }
 

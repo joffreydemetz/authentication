@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * @author    Joffrey Demetz <joffrey.demetz@gmail.com>
  * @license   MIT License; <https://opensource.org/licenses/MIT>
@@ -134,13 +136,27 @@ class AuthenticationResultTest extends TestCase
         $this->assertSame('Invalid credentials', $result->getMessage());
     }
 
-    public function testAnEmptyMessageFallsBackToTheCurrentStatus(): void
+    public function testAnEmptyMessageFallsBackToTheStatus(): void
     {
         $result = AuthenticationResult::failure(AuthStatusEnum::USER_BANNED, 'Banned until Monday');
 
-        $result->setMessage('')->setStatus(AuthStatusEnum::SUCCESS);
+        $this->assertSame('Banned until Monday', $result->getMessage());
+        $this->assertSame('Your account has been suspended', $result->setMessage('')->getMessage());
+    }
 
-        $this->assertTrue($result->isSuccess());
-        $this->assertSame('Authentication successful', $result->getMessage());
+    /** 4.0.0: a UUID or any other text key, besides an int. */
+    public function testTheUserIdMayBeAString(): void
+    {
+        $uuid = '0198f1c2-7c1a-7f3e-9d55-0a1b2c3d4e5f';
+
+        $this->assertSame($uuid, AuthenticationResult::success($uuid)->getUserId());
+        $this->assertSame($uuid, (new AuthenticationResult())->setUserId($uuid)->toArray()['user_id']);
+    }
+
+    /** 4.0.0: a refused login cannot be turned into a success afterwards. */
+    public function testTheOutcomeCannotChange(): void
+    {
+        $this->assertFalse(method_exists(AuthenticationResult::class, 'setStatus'));
+        $this->assertTrue((new \ReflectionProperty(AuthenticationResult::class, 'status'))->isReadOnly());
     }
 }

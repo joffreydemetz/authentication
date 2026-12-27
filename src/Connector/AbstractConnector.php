@@ -23,13 +23,13 @@ use JDZ\Authentication\Contract\ConnectorInterface;
 abstract class AbstractConnector implements ConnectorInterface
 {
     /**
-     * A bcrypt hash (cost 12, PHP 8.4's PASSWORD_DEFAULT cost) of a random string nobody
+     * A bcrypt hash (cost 12, PASSWORD_DEFAULT's) of a random string nobody
      * knows. An unknown user's password is still verified against it, so looking up a
      * missing account costs the same hashing time as a wrong password.
      * A connector whose stored hashes use another algorithm or cost may override it, or
      * override dummyHash().
      */
-    protected const DUMMY_HASH = '$2y$12$S2sSWdKEG8AhsSokh1lkNOQ7G6ORDGR6ExqbokzUIyOHbTg3gOJUa';
+    protected const string DUMMY_HASH = '$2y$12$S2sSWdKEG8AhsSokh1lkNOQ7G6ORDGR6ExqbokzUIyOHbTg3gOJUa';
 
     protected string $name = '';
 
@@ -44,7 +44,7 @@ abstract class AbstractConnector implements ConnectorInterface
     /**
      * Whether the credentials carry an identifier and a password.
      *
-     * @param array<string,mixed> $credentials
+     * @param array{identifier?: string, password?: string} $credentials
      */
     public function supports(array $credentials): bool
     {
@@ -54,7 +54,7 @@ abstract class AbstractConnector implements ConnectorInterface
     /**
      * Whether $password matches the stored $hashedPassword (password_verify()).
      */
-    protected function verifyPassword(string $password, string $hashedPassword): bool
+    protected function verifyPassword(#[\SensitiveParameter] string $password, string $hashedPassword): bool
     {
         return password_verify($password, $hashedPassword);
     }
@@ -66,9 +66,7 @@ abstract class AbstractConnector implements ConnectorInterface
      */
     protected function dummyHash(): string
     {
-        $hash = static::DUMMY_HASH;
-
-        return is_string($hash) ? $hash : self::DUMMY_HASH;
+        return static::DUMMY_HASH;
     }
 
     /**
@@ -76,7 +74,7 @@ abstract class AbstractConnector implements ConnectorInterface
      * (against dummyHash(), its outcome ignored): the response time does not tell whether
      * the account exists.
      */
-    protected function createUserNotFoundResult(string $password): AuthenticationResult
+    protected function createUserNotFoundResult(#[\SensitiveParameter] string $password): AuthenticationResult
     {
         $this->verifyPassword($password, $this->dummyHash());
 
@@ -90,7 +88,7 @@ abstract class AbstractConnector implements ConnectorInterface
      *
      * @param array<string,mixed> $userData
      */
-    protected function createSuccessResult(?int $userId = null, array $userData = []): AuthenticationResult
+    protected function createSuccessResult(int|string|null $userId = null, array $userData = []): AuthenticationResult
     {
         $result = AuthenticationResult::success($userId);
         $result->setType($this->name);
@@ -112,6 +110,22 @@ abstract class AbstractConnector implements ConnectorInterface
     }
 
     /**
+     * The user id of a stored value: an int for an integer, also written as text (what some
+     * database drivers return), the text itself for any other key (a UUID, `007`), null for
+     * none.
+     */
+    protected static function userId(mixed $value): int|string|null
+    {
+        $id = self::text($value);
+
+        return match (true) {
+            null === $id, '' === $id => null,
+            (string) (int) $id === $id => (int) $id,
+            default => $id,
+        };
+    }
+
+    /**
      * A FAILURE result of this connector's type; an empty $message falls back to the
      * status message.
      */
@@ -125,7 +139,7 @@ abstract class AbstractConnector implements ConnectorInterface
     /**
      * A string as is, an int or a float as text, anything else as missing.
      */
-    private static function text(mixed $value): ?string
+    protected static function text(mixed $value): ?string
     {
         return is_string($value) || is_int($value) || is_float($value) ? (string) $value : null;
     }

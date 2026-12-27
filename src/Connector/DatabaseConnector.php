@@ -23,50 +23,37 @@ class DatabaseConnector extends AbstractConnector
 {
     protected string $name = 'database';
 
-    protected DatabaseInterface $database;
-
-    protected string $table = 'user';
-    protected string $identifierColumn = 'email';
-    protected string $passwordColumn = 'password';
-    protected string $bannedColumn = 'banned';
-    protected string $confirmedColumn = 'confirmed';
-
-    /** Optional display columns (username, firstname, ...) — only selected when the table has them. */
-    protected array $extraColumns = [];
-
-    protected bool $checkBanned = false;
-    protected bool $checkConfirmed = false;
-
     /**
-     * @param array<string,mixed> $options table, identifierColumn, passwordColumn,
-     *                                     bannedColumn, confirmedColumn, extraColumns,
-     *                                     checkBanned, checkConfirmed; other keys are ignored
+     * Every setting has its default: name the ones you change (`table: 'members'`).
+     *
+     * @param string       $table           without the `#__` prefix (added at query time)
+     * @param string       $idColumn        the key read as the user id, an int or a string
+     * @param list<string> $extraColumns    display columns to select too (username, firstname, lastname),
+     *                                      only those the table has
+     * @param bool         $checkBanned     refuse a user whose $bannedColumn is set
+     * @param bool         $checkConfirmed  refuse a user whose $confirmedColumn is empty
      */
-    public function __construct(DatabaseInterface $database, array $options = [])
-    {
-        $this->database = $database;
-
-        // the documented options only (`name` and `database` used to be overwritable),
-        // the two checks cast to bool (1 was a TypeError); unknown keys are ignored
-        foreach ($options as $key => $value) {
-            if (in_array($key, ['table', 'identifierColumn', 'passwordColumn', 'bannedColumn', 'confirmedColumn'], true)) {
-                $this->$key = (string) $value;
-            } elseif ('extraColumns' === $key) {
-                $this->extraColumns = (array) $value;
-            } elseif ('checkBanned' === $key || 'checkConfirmed' === $key) {
-                $this->$key = (bool) $value;
-            }
-        }
-    }
+    public function __construct(
+        protected DatabaseInterface $database,
+        protected string $table = 'user',
+        protected string $idColumn = 'id',
+        protected string $identifierColumn = 'email',
+        protected string $passwordColumn = 'password',
+        protected array $extraColumns = [],
+        protected bool $checkBanned = false,
+        protected string $bannedColumn = 'banned',
+        protected bool $checkConfirmed = false,
+        protected string $confirmedColumn = 'confirmed',
+    ) {}
 
     /**
      * Looks the identifier up, verifies the password, then (when enabled) the banned and
-     * confirmed columns. The `id` column is read as the user id; the row's email, username,
+     * confirmed columns. The id column is read as the user id; the row's email, username,
      * firstname and lastname fill the result.
      *
-     * @param array<string,mixed> $credentials
+     * @param array{identifier?: string, password?: string} $credentials
      */
-    public function authenticate(array $credentials): AuthenticationResult
+    public function authenticate(#[\SensitiveParameter] array $credentials): AuthenticationResult
     {
         $identifier = $credentials['identifier'] ?? '';
         $password = $credentials['password'] ?? '';
@@ -77,7 +64,7 @@ class DatabaseConnector extends AbstractConnector
             return $this->createUserNotFoundResult($password);
         }
 
-        $hashedPassword = (string) ($user[$this->passwordColumn] ?? '');
+        $hashedPassword = self::text($user[$this->passwordColumn] ?? null) ?? '';
 
         if (!$this->verifyPassword($password, $hashedPassword)) {
             return $this->createFailureResult(AuthStatusEnum::INVALID_PASSWORD);
@@ -91,14 +78,11 @@ class DatabaseConnector extends AbstractConnector
             return $this->createFailureResult(AuthStatusEnum::USER_NOT_CONFIRMED);
         }
 
-        return $this->createSuccessResult(
-            isset($user['id']) ? (int) $user['id'] : null,
-            $user,
-        );
+        return $this->createSuccessResult(self::userId($user[$this->idColumn] ?? null), $user);
     }
 
     /**
-     * The row of the user, or null: `id`, the identifier and password columns, the extra
+     * The row of the user, or null: the id, identifier and password columns, the extra
      * columns and the enabled check columns.
      *
      * @return array<string,mixed>|null
@@ -106,7 +90,7 @@ class DatabaseConnector extends AbstractConnector
     protected function findUser(string $identifier): ?array
     {
         $columns = [
-            'id',
+            $this->idColumn,
             $this->identifierColumn,
             $this->passwordColumn,
             ...$this->extraColumns,
@@ -121,7 +105,7 @@ class DatabaseConnector extends AbstractConnector
         }
 
         // the names come from the config only, quoted anyway: a keyword or a space works
-        // and nothing can ride on them (they used to be concatenated)
+        // and nothing can ride on them
         $quote = fn(string $name): string => $this->database->quoteName($name);
 
         $query = (new SelectQuery())
